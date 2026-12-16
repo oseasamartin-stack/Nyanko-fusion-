@@ -60,11 +60,25 @@ jobs:
       - name: Patch openDoJa for pause/resume
         run: python3 bridge/patch_port.py port
 
+      - name: Cache Gradle downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('port/**/*.gradle*', 'port/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
       - name: Build openDoJa engine
         run: |
           cd port
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon --console=plain
+          # Maven Central sometimes answers "429 Too Many Requests": wait and try again
+          for i in 1 2 3 4; do
+            ./gradlew :app:assembleDebug --no-daemon --console=plain && break
+            [ $i = 4 ] && exit 1
+            echo "download failed (try $i), waiting $((i*90))s"; sleep $((i*90))
+          done
           ls -la app/build/outputs/apk/debug/
 
       - name: Original app classes (needed to compile the bridge)
@@ -83,4 +97,3 @@ jobs:
         with:
           name: ${{ env.OUT }}
           path: ${{ env.OUT }}
-          
